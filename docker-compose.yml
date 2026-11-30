@@ -1,0 +1,45 @@
+# Entorno local SOLO de ms-usuarios (BD + app + red).
+# El sistema completo (gateway, eureka, compras) esta en el repo infra-despliegue.
+#   docker compose up -d --build
+#   curl -X POST localhost:8081/api/auth/login -H "Content-Type: application/json" \
+#        -d '{"email":"admin@duoc.cl","password":"admin123"}'
+services:
+  mysql-usuarios:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: bd_usuarios
+      MYSQL_USER: usuarios_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:-usuariospass}
+    volumes:
+      - mysql_usuarios_data:/var/lib/mysql
+    networks: [usuarios-net]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ms-usuarios:
+    build: .
+    image: ${DOCKERHUB_USERNAME:-local}/ms-usuarios:latest
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:mysql://mysql-usuarios:3306/bd_usuarios?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: usuarios_app
+      DB_PASSWORD: ${DB_PASSWORD:-usuariospass}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-cambiar-en-produccion-0123456789}
+      EUREKA_ENABLED: "false"
+    depends_on:
+      mysql-usuarios:
+        condition: service_healthy
+    networks: [usuarios-net]
+    restart: unless-stopped
+
+volumes:
+  mysql_usuarios_data:
+
+networks:
+  usuarios-net:
+    driver: bridge
